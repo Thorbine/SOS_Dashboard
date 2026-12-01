@@ -28,15 +28,38 @@ def api(tmp_path, monkeypatch):
     return instance
 
 
-def test_first_start_copies_the_four_templates_with_previews(api):
+def test_first_start_copies_all_templates_with_previews(api):
     res = api.formulare_liste()
     assert res["ok"]
     names = [f["name"] for f in res["formulare"]]
-    assert names == ["Kundenbestellung", "Lieferschein", "Reklamation", "Rücklage"] or names == ["Kundenbestellung", "Lieferschein", "Reklamation", "Ruecklage"]
-    formats = {f["name"][:3]: f["format"] for f in res["formulare"]}
-    assert formats["Lie"] == "A4 hoch" and formats["Kun"] == "A4 quer"
+    assert names == ["Kundenbestellung", "Lieferschein", "Reklamation", "Retourenformular", "Ruecklage"]
+    formats = {f["name"]: f["format"] for f in res["formulare"]}
+    assert formats["Lieferschein"] == "A4 hoch" and formats["Retourenformular"] == "A4 hoch" and formats["Kundenbestellung"] == "A4 quer"
     assert all(f["bild"].startswith("data:image/png;base64,") for f in res["formulare"])
     assert (api.data / "formulare").is_dir()
+
+
+def test_new_template_reaches_existing_folder_once(api):
+    """Ein Ordner aus der ersten Fassung (vier PDFs, keine ausgeliefert.json) bekommt nur das Neue."""
+    folder = api.data / "formulare"
+    folder.mkdir()
+    (folder / "Lieferschein.pdf").write_bytes(b"%PDF eigene Fassung")
+    (folder / "Reklamation.pdf").write_bytes(b"%PDF x")
+    names = [f["name"] for f in api.formulare_liste()["formulare"]]
+    assert names == ["Lieferschein", "Reklamation", "Retourenformular"]  # Geloeschte der ersten vier kommen nicht zurueck
+    assert (folder / "Lieferschein.pdf").read_bytes() == b"%PDF eigene Fassung"
+    (folder / "Retourenformular.pdf").unlink()
+    assert "Retourenformular" not in [f["name"] for f in api.formulare_liste()["formulare"]]  # nur einmal
+
+
+def test_return_form_is_one_blank_a4_page_with_its_fields():
+    import pymupdf
+
+    with pymupdf.open(str(ROOT / "assets" / "formulare" / "Retourenformular.pdf")) as doc:
+        assert len(doc) == 1 and round(doc[0].rect.width) == 595 and round(doc[0].rect.height) == 842
+        text = doc[0].get_text()
+    for word in ("Retourenschein", "Lieferant", "Retouren-Nr.", "Mit der Bitte um", "Gutschrift", "Rücknahme", "Farbe / Grund", "Kommentar"):
+        assert word in text
 
 
 def test_folder_in_data_dir_wins_afterwards(api):

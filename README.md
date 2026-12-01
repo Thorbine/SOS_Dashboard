@@ -4,7 +4,7 @@ Desktop-Programm für die SOS Sport GmbH mit drei Modulen:
 
 - **Hersteller:** pro Hersteller Kundennummer, Ansprechpartner, Adressen, Links und Notizen an einer Stelle. Daraus entstehen Retourenscheine und Reklamationsformulare als PDF.
 - **Preisschilder:** Schilder für Helme, Tennisbälle, Schläger, Ski und Snowboards erstellen und als A4-PDF drucken.
-- **Formulare:** Druckvorlagen (Kundenbestellung, Reklamation, Rücklage, Lieferschein) mit einem Klick öffnen und drucken.
+- **Formulare:** Druckvorlagen (Kundenbestellung, Reklamation, Rücklage, Lieferschein, Retourenformular) mit einem Klick öffnen und drucken.
 
 Diese Anleitung ist für Einsteiger geschrieben. Du brauchst keine Programmierkenntnisse.
 

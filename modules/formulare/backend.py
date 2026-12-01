@@ -1,12 +1,13 @@
 """Python-Seite des Moduls Formulare: Druckvorlagen (PDF) im Datenordner oeffnen, ersetzen, im Ordner zeigen.
 
-Die mitgelieferten Vorlagen (assets/formulare/) werden beim ersten Start nach <Datenordner>/formulare/ kopiert;
-danach gilt der Ordner im Datenordner. Optional: formulare/beschreibung.json (Dateiname -> Kurzzeile)."""
+Die mitgelieferten Vorlagen (assets/formulare/) werden einmal nach <Datenordner>/formulare/ kopiert, auch spaeter
+neu hinzugekommene. Danach gilt der Ordner im Datenordner: Geloeschtes kommt nicht zurueck, Ersetztes bleibt. Optional: formulare/beschreibung.json (Dateiname -> Kurzzeile)."""
 
 from __future__ import annotations
 
 import base64
 import json
+import os
 import shutil
 from datetime import datetime
 from pathlib import Path
@@ -17,6 +18,9 @@ import platform_utils
 SUBDIR = "formulare"
 OLD_DIR = "_alt"
 DESCRIPTIONS = "beschreibung.json"
+DELIVERED = "ausgeliefert.json"  # welche mitgelieferten Vorlagen schon einmal in den Ordner kopiert wurden
+# Die Vorlagen der ersten Fassung: in Ordnern ohne ausgeliefert.json gelten sie als schon ausgeliefert.
+FIRST_SET = ("Kundenbestellung.pdf", "Lieferschein.pdf", "Reklamation.pdf", "Ruecklage.pdf")
 NO_FOLDER = {"ok": False, "error": "no_folder", "message": "Es ist kein Datenordner gewählt."}
 
 
@@ -49,12 +53,26 @@ class Backend:
             return {"ok": False, "error": "io", "message": f"Die Datei konnte nicht bearbeitet werden: {exc}"}
 
     def _prepare(self) -> None:
+        """Kopiert jede mitgelieferte Vorlage genau einmal in den Ordner (nie ueber eine vorhandene Datei)."""
         folder = self._folder()
         folder.mkdir(parents=True, exist_ok=True)
-        if not any(folder.glob("*.pdf")) and not (folder / OLD_DIR).exists():
-            source = self.ctx.base_dir / "assets" / "formulare"
-            for pdf in sorted(source.glob("*.pdf")) if source.is_dir() else []:
-                shutil.copyfile(pdf, folder / platform_utils.nfc(pdf.name))
+        marker = folder / DELIVERED
+        try:
+            delivered = {platform_utils.nfc(n) for n in json.loads(marker.read_text(encoding="utf-8"))["vorlagen"]}
+        except (OSError, ValueError, KeyError, TypeError):
+            used = any(folder.glob("*.pdf")) or (folder / OLD_DIR).exists()
+            delivered = set(FIRST_SET) if used else set()
+        source = self.ctx.base_dir / "assets" / "formulare"
+        present = {platform_utils.nfc(p.name) for p in folder.glob("*.pdf")}
+        shipped = {platform_utils.nfc(p.name): p for p in source.glob("*.pdf")} if source.is_dir() else {}
+        new = sorted(set(shipped) - delivered)
+        for name in new:
+            if name not in present:
+                shutil.copyfile(shipped[name], folder / name)
+        if new or not marker.exists():
+            tmp = folder / (DELIVERED + ".tmp")
+            tmp.write_text(json.dumps({"vorlagen": sorted(delivered | set(shipped))}, ensure_ascii=False, indent=1), encoding="utf-8")
+            os.replace(tmp, marker)
 
     def _file(self, name: str) -> Path:
         """Die PDF zu einem Dateinamen im Formulare-Ordner; nur Dateinamen, keine Pfade."""

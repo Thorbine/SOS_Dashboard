@@ -4,8 +4,8 @@
    Hilfsfunktionen und Dialoge kommen aus web/shell.js. Ohne App zeigt die Vorschau Beispielkacheln. */
 
 const FM = { root: null };
-const FM_DEMO = ['Kundenbestellung', 'Reklamation', 'Rücklage', 'Lieferschein'].map((name) => ({
-  datei: name + '.pdf', name, format: name === 'Lieferschein' ? 'A4 hoch' : 'A4 quer', bild: '../assets/formulare/vorschau/' + name.replace('ü', 'ue') + '.png', text: '',
+const FM_DEMO = ['Kundenbestellung', 'Reklamation', 'Rücklage', 'Lieferschein', 'Retourenformular'].map((name) => ({
+  datei: name + '.pdf', name, format: name === 'Lieferschein' || name === 'Retourenformular' ? 'A4 hoch' : 'A4 quer', bild: '../assets/formulare/vorschau/' + name.replace('ü', 'ue') + '.png', text: '',
 }));
 
 function fmCall(name, ...args) {

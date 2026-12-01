@@ -72,7 +72,7 @@ Pro Schildtyp ein Reiter. Links Formular, Logo-Kacheln und Liste, rechts die Vor
 
 ### Formulare
 
-Eine Kachel pro PDF im Ordner `formulare/` des Datenordners, mit Vorschau. **Öffnen / Drucken** öffnet die Datei, **Im Ordner zeigen** markiert sie im Finder bzw. Explorer, **Ersetzen** tauscht sie gegen eine andere PDF aus (die alte landet mit Datum in `formulare/_alt/`). Eine neue PDF im Ordner erscheint als neue Kachel. Die Kurzzeile unter dem Namen kommt aus der optionalen Datei `formulare/beschreibung.json` (`{"Dateiname.pdf": "Text"}`).
+Eine Kachel pro PDF im Ordner `formulare/` des Datenordners, mit Vorschau. **Öffnen / Drucken** öffnet die Datei. Hat die Vorlage Eingabefelder (Retourenformular und Lieferschein), öffnet sich eine Kopie in `formulare/ausgefuellt/` mit Datum im Namen: Du füllst die Kopie aus (Speichern mit ⌘S bzw. Strg+S) und die Vorlage bleibt leer. **Im Ordner zeigen** markiert sie im Finder bzw. Explorer, **Ersetzen** tauscht sie gegen eine andere PDF aus (die alte landet mit Datum in `formulare/_alt/`). Eine neue PDF im Ordner erscheint als neue Kachel. Die Kurzzeile unter dem Namen kommt aus der optionalen Datei `formulare/beschreibung.json` (`{"Dateiname.pdf": "Text"}`).
 
 ## 4. Hersteller aus einer CSV-Datei importieren
 

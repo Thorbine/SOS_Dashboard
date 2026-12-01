@@ -80,8 +80,8 @@ def test_new_pdf_appears_automatically_with_description(api):
 
 def test_open_and_reveal_only_accept_plain_pdf_names(api):
     api.formulare_liste()
-    assert api.formulare_oeffnen("Lieferschein.pdf") == {"ok": True}
-    assert api.opened[-1].name == "Lieferschein.pdf"
+    assert api.formulare_oeffnen("Reklamation.pdf") == {"ok": True}
+    assert api.opened[-1].name == "Reklamation.pdf"
     assert api.formulare_im_ordner_zeigen("Lieferschein.pdf")["ok"] and api.revealed[-1].name == "Lieferschein.pdf"
     for bad in ("../x.pdf", "/etc/passwd", "a/b.pdf", "Lieferschein.txt", "", "nicht-da.pdf"):
         assert api.formulare_oeffnen(bad)["ok"] is False
@@ -118,3 +118,53 @@ def test_replace_moves_old_file_to_archive(api, monkeypatch, tmp_path):
 def test_no_data_folder(tmp_path, monkeypatch):
     monkeypatch.setenv("SOS_DASHBOARD_CONFIG_DIR", str(tmp_path / "cfg2"))
     assert Api().formulare_liste()["error"] == "no_folder"
+
+
+def test_return_form_has_fillable_fields_that_keep_umlauts(tmp_path):
+    import pymupdf
+
+    with pymupdf.open(str(ROOT / "assets" / "formulare" / "Retourenformular.pdf")) as doc:
+        widgets = {w.field_name: w for w in doc[0].widgets()}
+        assert len(widgets) == 67 and sum(w.field_type_string == "CheckBox" for w in widgets.values()) == 6
+        assert {"Lieferant Firma", "Vorgang Retouren-Nr.", "Artikel 10 Bezeichnung", "Kommentar", "Bitte Rücknahme"} <= set(widgets)
+    value = "Völkl & Söhne – Größe ß, 99,95 €"
+    with pymupdf.open(str(ROOT / "assets" / "formulare" / "Retourenformular.pdf")) as doc:
+        for widget in doc[0].widgets():
+            if widget.field_name == "Lieferant Firma":
+                widget.field_value = value
+                widget.update()
+        doc.save(str(tmp_path / "x.pdf"))
+    with pymupdf.open(str(tmp_path / "x.pdf")) as doc:
+        assert [w.field_value for w in doc[0].widgets() if w.field_name == "Lieferant Firma"] == [value]
+
+
+def test_fillable_template_opens_as_copy_and_stays_blank(api):
+    api.formulare_liste()
+    template = api.data / "formulare" / "Retourenformular.pdf"
+    before = template.read_bytes()
+    first, second = api.formulare_oeffnen("Retourenformular.pdf"), api.formulare_oeffnen("Retourenformular.pdf")
+    assert first["kopie"] != second["kopie"]
+    copy = Path(first["kopie"])
+    assert copy.parent.name == "ausgefuellt" and api.opened[0] == copy and copy.read_bytes() == before
+    copy.write_bytes(b"ausgefuellt")
+    assert template.read_bytes() == before
+    assert "Retourenformular_" not in " ".join(f["name"] for f in api.formulare_liste()["formulare"])  # Kopien sind keine Kacheln
+    assert Path(api.formulare_oeffnen("Lieferschein.pdf")["kopie"]).name.startswith("Lieferschein_")  # hat auch Eingabefelder
+    assert "kopie" not in api.formulare_oeffnen("Kundenbestellung.pdf")  # ohne Eingabefelder die Datei selbst
+
+
+def test_unchanged_old_return_form_is_replaced_but_edited_one_is_kept(api, monkeypatch):
+    import hashlib
+
+    from modules.formulare import backend
+
+    api.formulare_liste()
+    target = api.data / "formulare" / "Retourenformular.pdf"
+    shipped = (ROOT / "assets" / "formulare" / "Retourenformular.pdf").read_bytes()
+    target.write_bytes(b"%PDF alte Fassung")
+    monkeypatch.setattr(backend, "OUTDATED", {"Retourenformular.pdf": {hashlib.sha256(b"%PDF alte Fassung").hexdigest()}})
+    api.formulare_liste()
+    assert target.read_bytes() == shipped
+    target.write_bytes(b"%PDF eigene Fassung")
+    api.formulare_liste()
+    assert target.read_bytes() == b"%PDF eigene Fassung"

@@ -1,4 +1,5 @@
-"""Erzeugt die leere Druckvorlage assets/formulare/Retourenformular.pdf (A4 hoch, zum Ausfuellen von Hand).
+"""Erzeugt die Vorlage assets/formulare/Retourenformular.pdf (A4 hoch): am Bildschirm ausfuellbar (PDF-Formularfelder)
+oder leer drucken und von Hand ausfuellen.
 
 Aussehen wie der Lieferschein, Inhalt wie SOS_Retourenformular.html. Aufruf im Projektordner:
 python tools/retourenformular.py"""
@@ -37,16 +38,27 @@ def build(target):
             c.setFillColor(fill)
         c.rect(x, y, w, h, stroke=1, fill=0 if fill is None else 1)
 
+    def entry(name, label, x, y, w, h, size=10, multiline=False, maxlen=200):
+        """Ausfuellbares Textfeld, 1 pt innerhalb der gezeichneten Zelle, damit die Linien sichtbar bleiben."""
+        c.acroForm.textfield(name=name, tooltip=label, x=x + 3, y=y + 1, width=w - 5, height=h - 2, fontName="Helvetica", fontSize=size,
+                             textColor=black, fillColor=white, borderColor=white, borderWidth=0, forceBorder=False,
+                             fieldFlags="multiline" if multiline else "", maxlen=maxlen)
+
+    def checkbox(name, label, x, y, size=11):
+        c.acroForm.checkbox(name=name, tooltip=label, x=x, y=y, size=size, buttonStyle="check", shape="square",
+                            fillColor=white, textColor=black, borderColor=LINE, borderWidth=0.8, forceBorder=True, fieldFlags="")
+
     def bar(y, title, x=LEFT, w=WIDTH):
         c.setFillColor(BAR)
         c.rect(x, y - BAR_H, w, BAR_H, stroke=0, fill=1)
         text(x + 6, y - 12.5, title, 10.5, True, white)
         return y - BAR_H
 
-    def field_rows(y, labels, x, w, label_w):
+    def field_rows(y, labels, x, w, label_w, prefix):
         for label in labels:
             box(x, y - ROW_H, label_w, ROW_H, GREY)
-            box(x + label_w, y - ROW_H, w - label_w, ROW_H)
+            entry(f"{prefix} {label}", label, x + label_w, y - ROW_H, w - label_w, ROW_H)
+            box(x + label_w, y - ROW_H, w - label_w, ROW_H, None)
             text(x + 6, y - 14.5, label)
             y -= ROW_H
         return y
@@ -69,6 +81,8 @@ def build(target):
         text(x, top - 73, label)
         c.setStrokeColor(black)
         c.setLineWidth(0.6)
+        entry(label.rstrip(".:"), label.rstrip(":"), line_start, top - 75, line_end - line_start, 14, 9.5)
+        c.setStrokeColor(black)
         c.line(line_start, top - 75, line_end, top - 75)
     text(LEFT, top - 90, "SOS Sport GmbH  ·  Rebenring 10  ·  38106 Braunschweig  ·  Tel. 0531-347711", 8, False, MUTED)
 
@@ -76,8 +90,8 @@ def build(target):
     gap = 12.0
     half = (WIDTH - gap) / 2
     y = top - 100
-    left_y = field_rows(bar(y, "Lieferant", LEFT, half), ["Firma", "Ansprechpartner", "Straße, Nr.", "PLZ, Ort"], LEFT, half, 84)
-    right_y = field_rows(bar(y, "Vorgang", LEFT + half + gap, half), ["Bearbeiter", "Unsere Kd.-Nr.", "Retouren-Nr.", "E-Mail"], LEFT + half + gap, half, 84)
+    left_y = field_rows(bar(y, "Lieferant", LEFT, half), ["Firma", "Ansprechpartner", "Straße, Nr.", "PLZ, Ort"], LEFT, half, 84, "Lieferant")
+    right_y = field_rows(bar(y, "Vorgang", LEFT + half + gap, half), ["Bearbeiter", "Unsere Kd.-Nr.", "Retouren-Nr.", "E-Mail"], LEFT + half + gap, half, 84, "Vorgang")
     y = min(left_y, right_y) - 14
 
     # Mit der Bitte um: Ankreuzfelder
@@ -87,8 +101,8 @@ def build(target):
         column, row = index % 3, index // 3
         x = LEFT + 14 + column * WIDTH / 3
         base = y - 16 - row * ROW_H
-        box(x, base - 1.5, 10, 10)
-        text(x + 16, base, label, 10)
+        checkbox(f"Bitte {label}", label, x, base - 2)
+        text(x + 17, base, label, 10)
     y -= 2 * ROW_H + 14
 
     # Artikel
@@ -105,6 +119,9 @@ def build(target):
     for number in range(1, 11):
         x = LEFT
         for index, w in enumerate(widths):
+            label = columns[index][0]
+            if index:
+                entry(f"Artikel {number} {label}", f"{label} (Position {number})", x, y - POS_H, w, POS_H, 9)
             box(x, y - POS_H, w, POS_H)
             if index == 0:
                 text(x + w / 2 - stringWidth(str(number), "Helvetica", 9.5) / 2, y - 15.5, str(number))
@@ -115,6 +132,7 @@ def build(target):
     # Kommentar
     y = bar(y, "Kommentar")
     comment_h = y - 104
+    entry("Kommentar", "Kommentar", LEFT, y - comment_h, WIDTH, comment_h, 10, multiline=True, maxlen=1500)
     box(LEFT, y - comment_h, WIDTH, comment_h)
     y -= comment_h
 

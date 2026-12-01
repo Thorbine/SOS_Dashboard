@@ -6,6 +6,7 @@ neu hinzugekommene. Danach gilt der Ordner im Datenordner: Geloeschtes kommt nic
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import os
 import shutil
@@ -21,6 +22,10 @@ DESCRIPTIONS = "beschreibung.json"
 DELIVERED = "ausgeliefert.json"  # welche mitgelieferten Vorlagen schon einmal in den Ordner kopiert wurden
 # Die Vorlagen der ersten Fassung: in Ordnern ohne ausgeliefert.json gelten sie als schon ausgeliefert.
 FIRST_SET = ("Kundenbestellung.pdf", "Lieferschein.pdf", "Reklamation.pdf", "Ruecklage.pdf")
+FILLED_DIR = "ausgefuellt"  # Arbeitskopien ausfuellbarer Vorlagen, damit die Vorlage leer bleibt
+# Fruehere Fassungen mitgelieferter Vorlagen (SHA-256). Liegt genau so eine Datei im Ordner, hat sie niemand
+# veraendert und sie darf durch die neue Fassung ersetzt werden.
+OUTDATED = {"Retourenformular.pdf": {"5931c7dabd19b1f45c7b64d90e54bbd7fc4cdaad9a1bfc200989c3c9aaaa5136"}}  # ohne Eingabefelder
 NO_FOLDER = {"ok": False, "error": "no_folder", "message": "Es ist kein Datenordner gewählt."}
 
 
@@ -69,6 +74,12 @@ class Backend:
         for name in new:
             if name not in present:
                 shutil.copyfile(shipped[name], folder / name)
+        for name, old_hashes in OUTDATED.items():
+            current = folder / name
+            if name in shipped and current.is_file() and hashlib.sha256(current.read_bytes()).hexdigest() in old_hashes:
+                tmp = folder / (name + ".tmp")
+                shutil.copyfile(shipped[name], tmp)
+                os.replace(tmp, current)
         if new or not marker.exists():
             tmp = folder / (DELIVERED + ".tmp")
             tmp.write_text(json.dumps({"vorlagen": sorted(delivered | set(shipped))}, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -116,10 +127,35 @@ class Backend:
         return self._guard(action)
 
     def oeffnen(self, name: str) -> dict:
+        """Oeffnet die Vorlage. Hat sie Eingabefelder, wird eine Kopie in formulare/ausgefuellt/ geoeffnet,
+        damit Eingaben (die die Vorschau-App selbst speichert) nie in der Vorlage landen."""
         def action():
-            platform_utils.open_path(self._file(name))
-            return {"ok": True}
+            pdf = self._file(name)
+            if not self._is_fillable(pdf):
+                platform_utils.open_path(pdf)
+                return {"ok": True}
+            folder = self._folder() / FILLED_DIR
+            folder.mkdir(exist_ok=True)
+            stamp = datetime.now().strftime("%Y-%m-%d_%H%M%S")
+            copy = folder / f"{pdf.stem}_{stamp}.pdf"
+            number = 2
+            while copy.exists():
+                copy = folder / f"{pdf.stem}_{stamp}_{number}.pdf"
+                number += 1
+            shutil.copyfile(pdf, copy)
+            platform_utils.open_path(copy)
+            return {"ok": True, "kopie": str(copy)}
         return self._guard(action)
+
+    @staticmethod
+    def _is_fillable(pdf: Path) -> bool:
+        import pymupdf
+
+        try:
+            with pymupdf.open(str(pdf)) as doc:
+                return bool(doc.is_form_pdf)
+        except Exception:  # noqa: BLE001 - nicht lesbar: wie eine normale Datei oeffnen
+            return False
 
     def im_ordner_zeigen(self, name: str) -> dict:
         def action():

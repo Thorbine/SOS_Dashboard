@@ -27,7 +27,7 @@ function fmTile(f) {
     h('h4', {}, f.name),
     h('p', {}, f.format + (f.text ? ' · ' + f.text : '')),
     h('div', { class: 'fbtns' },
-      h('button', { class: 'btn primary', onclick: () => fmAction(fmCall('oeffnen', f.datei)) }, 'Öffnen / Drucken'),
+      h('button', { class: 'btn primary', onclick: async () => { const r = await fmAction(fmCall('oeffnen', f.datei)); if (r.ok && r.kopie) toast('Kopie zum Ausfüllen geöffnet. Sie liegt in formulare/ausgefuellt/.', 5000); } }, 'Öffnen / Drucken'),
       h('button', { class: 'btn', onclick: () => fmAction(fmCall('im_ordner_zeigen', f.datei)) }, 'Im Ordner zeigen'),
       h('button', { class: 'btn', onclick: async () => { const r = await fmAction(fmCall('ersetzen', f.datei), 'Ersetzt. Die alte Datei liegt in formulare/_alt/.'); if (r.ok && !r.demo) fmRender(); } }, 'Ersetzen')));
 }

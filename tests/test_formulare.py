@@ -1,5 +1,6 @@
 """Backend des Moduls Formulare ueber die JS-API (Api.formulare_*), ohne Fenster."""
 import json
+import shutil
 import sys
 import unicodedata
 from pathlib import Path
@@ -168,3 +169,62 @@ def test_unchanged_old_return_form_is_replaced_but_edited_one_is_kept(api, monke
     target.write_bytes(b"%PDF eigene Fassung")
     api.formulare_liste()
     assert target.read_bytes() == b"%PDF eigene Fassung"
+
+
+def _order(api):
+    return api.formulare_liste()["eintraege"]
+
+
+def test_ohne_reihenfolge_alphabetisch(api):
+    entries = _order(api)
+    assert all(e["typ"] == "datei" for e in entries)
+    assert [e["datei"] for e in entries] == [f["datei"] for f in api.formulare_liste()["formulare"]]
+
+
+def test_reihenfolge_mit_ueberschriften_speichern(api):
+    files = [e["datei"] for e in _order(api)]
+    wanted = [{"typ": "ueberschrift", "id": "a", "text": "Kunde"}, {"typ": "datei", "datei": files[-1]},
+              {"typ": "ueberschrift", "id": "b", "text": "Hersteller"}] + [{"typ": "datei", "datei": n} for n in files[:-1]]
+    assert api.formulare_reihenfolge_speichern(wanted)["ok"]
+    got = api.formulare_liste()
+    assert got["eintraege"] == wanted
+    assert [f["datei"] for f in got["formulare"]] == [files[-1]] + files[:-1]
+    assert (api.data / "formulare" / "reihenfolge.json").is_file()
+
+
+def test_neue_datei_ans_ende_fehlende_bleiben_gespeichert(api):
+    files = [e["datei"] for e in _order(api)]
+    api.formulare_reihenfolge_speichern([{"typ": "datei", "datei": n} for n in reversed(files)])
+    folder = api.data / "formulare"
+    shutil.copyfile(ROOT / "assets" / "formulare" / "Lieferschein.pdf", folder / "Zebra.pdf")
+    assert _order(api)[-1] == {"typ": "datei", "datei": "Zebra.pdf"}
+    (folder / files[0]).unlink()
+    assert files[0] not in [e.get("datei") for e in _order(api)]
+    api.formulare_reihenfolge_speichern([e for e in _order(api)])
+    stored = json.loads((folder / "reihenfolge.json").read_text(encoding="utf-8"))["eintraege"]
+    assert {"typ": "datei", "datei": files[0]} in stored  # kommt die Datei wieder, ist ihr Platz da
+
+
+def test_kaputte_reihenfolge_wird_ignoriert_und_nicht_ueberschrieben(api):
+    api.formulare_liste()
+    path = api.data / "formulare" / "reihenfolge.json"
+    path.write_text("{kaputt", encoding="utf-8")
+    assert all(e["typ"] == "datei" for e in _order(api))
+    assert path.read_text(encoding="utf-8") == "{kaputt"
+
+
+def test_reihenfolge_umlaute_nfc(api):
+    folder = api.data / "formulare"
+    api.formulare_liste()
+    name = "Rücklage extra.pdf"
+    shutil.copyfile(ROOT / "assets" / "formulare" / "Lieferschein.pdf", folder / unicodedata.normalize("NFD", name))
+    entries = _order(api)
+    assert {"typ": "datei", "datei": name} in entries
+    api.formulare_reihenfolge_speichern([{"typ": "datei", "datei": unicodedata.normalize("NFD", name)}])
+    assert _order(api)[0] == {"typ": "datei", "datei": name}
+
+
+def test_ungueltige_eintraege_werden_abgelehnt(api):
+    assert not api.formulare_reihenfolge_speichern("x")["ok"]
+    assert not api.formulare_reihenfolge_speichern([{"typ": "datei", "datei": "../x.pdf"}])["ok"]
+    assert not api.formulare_reihenfolge_speichern([{"typ": "komisch"}])["ok"]

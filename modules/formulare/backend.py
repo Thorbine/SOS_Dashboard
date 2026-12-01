@@ -19,6 +19,7 @@ import platform_utils
 SUBDIR = "formulare"
 OLD_DIR = "_alt"
 DESCRIPTIONS = "beschreibung.json"
+ORDER = "reihenfolge.json"  # eigene Reihenfolge der Kacheln samt Ueberschriften
 DELIVERED = "ausgeliefert.json"  # welche mitgelieferten Vorlagen schon einmal in den Ordner kopiert wurden
 # Die Vorlagen der ersten Fassung: in Ordnern ohne ausgeliefert.json gelten sie als schon ausgeliefert.
 FIRST_SET = ("Kundenbestellung.pdf", "Lieferschein.pdf", "Reklamation.pdf", "Ruecklage.pdf")
@@ -106,8 +107,61 @@ class Backend:
                 self._previews[key] = ("data:image/png;base64," + base64.b64encode(png).decode(), _format_text(page.rect.width, page.rect.height))
         return self._previews[key]
 
+    def _stored_order(self) -> list:
+        """Eintraege aus reihenfolge.json; fehlt die Datei oder ist sie kaputt, ist die Liste leer (nichts wird ueberschrieben)."""
+        try:
+            raw = json.loads((self._folder() / ORDER).read_text(encoding="utf-8"))["eintraege"]
+            return self._clean_entries(raw)
+        except (OSError, ValueError, KeyError, TypeError):
+            return []
+
+    @staticmethod
+    def _clean_entries(raw) -> list:
+        if not isinstance(raw, list):
+            raise ValueError("Ungültige Reihenfolge.")
+        out = []
+        for item in raw:
+            kind = item.get("typ") if isinstance(item, dict) else None
+            if kind == "datei":
+                name = platform_utils.nfc(str(item.get("datei", "")))
+                if not name or Path(name).name != name or not name.lower().endswith(".pdf"):
+                    raise ValueError("Ungültiger Dateiname in der Reihenfolge.")
+                out.append({"typ": "datei", "datei": name})
+            elif kind == "ueberschrift":
+                out.append({"typ": "ueberschrift", "id": str(item.get("id") or ""), "text": str(item.get("text", ""))[:200]})
+            else:
+                raise ValueError("Ungültiger Eintrag in der Reihenfolge.")
+        return out
+
+    def _ordered(self, names: list) -> list:
+        """Gespeicherte Reihenfolge auf die vorhandenen Dateien anwenden: Fehlende fallen weg, Neue kommen alphabetisch ans Ende."""
+        present = {platform_utils.nfc(n).lower(): n for n in names}
+        out, seen = [], set()
+        for entry in self._stored_order():
+            if entry["typ"] == "ueberschrift":
+                out.append(entry)
+            elif entry["datei"].lower() in present and entry["datei"].lower() not in seen:
+                seen.add(entry["datei"].lower())
+                out.append({"typ": "datei", "datei": present[entry["datei"].lower()]})
+        out += [{"typ": "datei", "datei": n} for n in names if platform_utils.nfc(n).lower() not in seen]
+        return out
+
+    def reihenfolge_speichern(self, eintraege) -> dict:
+        """Speichert Reihenfolge und Ueberschriften. Eintraege fuer Dateien, die gerade nicht im Ordner liegen, bleiben am Ende erhalten."""
+        def action():
+            entries = self._clean_entries(eintraege)
+            names = {e["datei"].lower() for e in entries if e["typ"] == "datei"}
+            entries += [e for e in self._stored_order() if e["typ"] == "datei" and e["datei"].lower() not in names
+                        and not any(platform_utils.same_name(p.name, e["datei"]) for p in self._folder().glob("*.pdf"))]
+            self._folder().mkdir(parents=True, exist_ok=True)
+            tmp = self._folder() / (ORDER + ".tmp")
+            tmp.write_text(json.dumps({"eintraege": entries}, ensure_ascii=False, indent=1), encoding="utf-8")
+            os.replace(tmp, self._folder() / ORDER)
+            return {"ok": True}
+        return self._guard(action)
+
     def liste(self) -> dict:
-        """Eine Kachel pro PDF im Ordner, alphabetisch."""
+        """Eine Kachel pro PDF im Ordner in der gespeicherten Reihenfolge (sonst alphabetisch); 'eintraege' enthaelt zusaetzlich die Ueberschriften."""
         def action():
             self._prepare()
             try:
@@ -123,7 +177,10 @@ class Backend:
                 name = platform_utils.nfc(pdf.name)
                 tiles.append({"datei": name, "name": platform_utils.nfc(pdf.stem), "format": fmt, "bild": image,
                               "text": next((v for k, v in texts.items() if platform_utils.same_name(k, name)), "")})
-            return {"ok": True, "formulare": tiles, "ordner": str(self._folder())}
+            entries = self._ordered([t["datei"] for t in tiles])
+            by_name = {t["datei"]: t for t in tiles}
+            tiles = [by_name[e["datei"]] for e in entries if e["typ"] == "datei"]
+            return {"ok": True, "formulare": tiles, "eintraege": entries, "ordner": str(self._folder())}
         return self._guard(action)
 
     def oeffnen(self, name: str) -> dict:

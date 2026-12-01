@@ -9,3 +9,14 @@
 .ftile .noimg { height: 190px; display: flex; align-items: center; justify-content: center; background: #eee; color: #999; border-radius: 4px; }
 .forms .row { display: flex; gap: 12px; align-items: center; }
 .forms .muted { color: var(--muted); font-size: 12px; }
+.forms .fbar { display: flex; gap: 10px; align-items: center; }
+.tiles-big .fheading { grid-column: 1 / -1; font-size: 16px; margin: 6px 0 0; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+.tiles-big .fheading:empty { display: none; }
+.tiles-big .fheading.edit { display: flex; gap: 8px; align-items: center; border: 1px dashed var(--line); border-radius: var(--radius); padding: 6px 8px; }
+.tiles-big .fheading.edit input { flex: 1; font-size: 15px; font-weight: 600; }
+.fgrip { cursor: grab; color: var(--muted); }
+.ftile.arrange { cursor: grab; }
+.arrange.dragging { opacity: .4; }
+.arrange.drag-over { outline: 2px solid var(--accent, #2f6fdd); outline-offset: 2px; }
+.fend { grid-column: 1 / -1; text-align: center; padding: 10px; border: 1px dashed var(--line); border-radius: var(--radius); color: var(--muted); font-size: 12px; }
+.fend.drag-over { outline: 2px solid var(--accent, #2f6fdd); }
